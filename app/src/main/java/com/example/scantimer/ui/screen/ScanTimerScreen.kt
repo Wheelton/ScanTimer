@@ -187,7 +187,7 @@ fun ScanTimerScreen(
 }
 
 @Composable
-private fun StatisticsCard(statistics: ScanStatistics) {
+internal fun StatisticsCard(statistics: ScanStatistics) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
@@ -239,7 +239,7 @@ private fun StatisticsCard(statistics: ScanStatistics) {
 }
 
 @Composable
-private fun StatItem(
+internal fun StatItem(
     label: String,
     value: String,
     modifier: Modifier = Modifier
@@ -405,7 +405,7 @@ private fun EmptyHistoryMessage() {
 // ScanHistoryList removed - now handled inline in main LazyColumn
 
 @Composable
-private fun ScanEventCard(scanEvent: ScanEvent) {
+internal fun ScanEventCard(scanEvent: ScanEvent) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(8.dp),

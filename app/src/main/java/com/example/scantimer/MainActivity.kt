@@ -8,16 +8,18 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.scantimer.scanner.ScannerManager
-import com.example.scantimer.ui.screen.ScanTimerScreen
+import com.example.scantimer.ui.screen.MainScanScreen
 import com.example.scantimer.ui.theme.ScanTimerTheme
 import com.example.scantimer.viewmodel.ScanTimerViewModel
+import com.example.scantimer.viewmodel.WebViewScanViewModel
 
 /**
  * Main Activity for the Scan Timer app
- * Integrates scanner devices (Zebra TC58, Honeywell CW45) and manages scan timing
+ * Supports both Native Android and WebView+JavaScript scanning modes
  */
 class MainActivity : ComponentActivity() {
     
@@ -26,7 +28,12 @@ class MainActivity : ComponentActivity() {
     }
     
     private var scannerManager: ScannerManager? = null
-    private var viewModel: ScanTimerViewModel? = null
+    private var nativeViewModel: ScanTimerViewModel? = null
+    private var webViewViewModel: WebViewScanViewModel? = null
+    private var webViewRef: android.webkit.WebView? = null
+    
+    // Track current mode
+    var currentMode by mutableStateOf(com.example.scantimer.ui.screen.ScanMode.NATIVE)
     
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -36,21 +43,42 @@ class MainActivity : ComponentActivity() {
         
         setContent {
             ScanTimerTheme {
-                val vm: ScanTimerViewModel = viewModel()
+                val nativeVm: ScanTimerViewModel = viewModel()
+                val webViewVm: WebViewScanViewModel = viewModel()
                 
-                // Store ViewModel reference and initialize scanner manager ONCE
-                if (viewModel == null) {
-                    viewModel = vm
+                // Store ViewModel references and initialize scanner manager ONCE
+                if (nativeViewModel == null) {
+                    nativeViewModel = nativeVm
+                    webViewViewModel = webViewVm
+                    
                     Log.d(TAG, "Initializing ScannerManager")
                     scannerManager = ScannerManager(
                         context = this,
                         onScanStarted = { 
-                            Log.d(TAG, "Scan started callback")
-                            vm.onScanStarted() 
+                            Log.d(TAG, "Scan started callback - Mode: $currentMode")
+                            when (currentMode) {
+                                com.example.scantimer.ui.screen.ScanMode.NATIVE -> nativeVm.onScanStarted()
+                                com.example.scantimer.ui.screen.ScanMode.WEBVIEW -> { /* WebView handles differently */ }
+                            }
                         },
                         onScanCompleted = { scannedValue -> 
-                            Log.d(TAG, "Scan completed callback: $scannedValue")
-                            vm.onScanCompleted(scannedValue) 
+                            Log.d(TAG, "Scan completed callback: $scannedValue - Mode: $currentMode")
+                            when (currentMode) {
+                                com.example.scantimer.ui.screen.ScanMode.NATIVE -> {
+                                    nativeVm.onScanCompleted(scannedValue)
+                                }
+                                com.example.scantimer.ui.screen.ScanMode.WEBVIEW -> {
+                                    // For WebView mode: record native detection time, then pass to WebView
+                                    webViewVm.onNativeScanDetected(scannedValue)
+                                    val startTime = System.currentTimeMillis()
+                                    webViewRef?.post {
+                                        webViewRef?.evaluateJavascript(
+                                            "javascript:receiveScan('$scannedValue', $startTime)",
+                                            null
+                                        )
+                                    }
+                                }
+                            }
                         }
                     )
                     // Register receiver immediately after initialization
@@ -59,13 +87,16 @@ class MainActivity : ComponentActivity() {
                 }
                 
                 Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-                    ScanTimerScreen(
-                        viewModel = vm,
+                    MainScanScreen(
                         modifier = Modifier.padding(innerPadding)
                     )
                 }
             }
         }
+    }
+    
+    fun setWebView(webView: android.webkit.WebView?) {
+        webViewRef = webView
     }
     
     override fun onResume() {

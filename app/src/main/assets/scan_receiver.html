@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Scan Receiver</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        
+        .container {
+            max-width: 600px;
+            margin: 0 auto;
+        }
+        
+        h1 {
+            color: #333;
+            text-align: center;
+            margin-bottom: 30px;
+        }
+        
+        .scan-display {
+            background: white;
+            border-radius: 12px;
+            padding: 20px;
+            margin-bottom: 20px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+        
+        .scan-value {
+            font-size: 24px;
+            font-weight: bold;
+            color: #1976d2;
+            margin: 10px 0;
+            word-break: break-all;
+        }
+        
+        .scan-time {
+            font-size: 14px;
+            color: #666;
+        }
+        
+        .status {
+            text-align: center;
+            padding: 15px;
+            background: white;
+            border-radius: 8px;
+            margin-bottom: 20px;
+        }
+        
+        .status.ready {
+            background: #e8f5e9;
+            color: #2e7d32;
+        }
+        
+        .status.scanning {
+            background: #fff3e0;
+            color: #ef6c00;
+        }
+        
+        .history {
+            background: white;
+            border-radius: 12px;
+            padding: 20px;
+        }
+        
+        .history-item {
+            background: #f5f5f5;
+            padding: 16px;
+            margin-bottom: 12px;
+            border-radius: 8px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        }
+        
+        .history-item:last-child {
+            margin-bottom: 0;
+        }
+        
+        .history-value {
+            font-size: 16px;
+            font-weight: 500;
+            color: #333;
+            margin-bottom: 8px;
+        }
+        
+        .history-times {
+            font-size: 12px;
+            color: #666;
+            margin-bottom: 4px;
+            display: flex;
+            justify-content: space-between;
+        }
+        
+        .history-duration {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-top: 8px;
+            padding-top: 8px;
+            border-top: 1px solid #ddd;
+        }
+        
+        .duration-label {
+            font-weight: 600;
+            color: #333;
+        }
+        
+        .duration-value {
+            font-size: 18px;
+            font-weight: 700;
+            color: #1976d2;
+        }
+        
+        .no-scans {
+            text-align: center;
+            color: #999;
+            padding: 30px;
+        }
+        
+        .log {
+            font-size: 12px;
+            color: #999;
+            margin-top: 10px;
+            font-family: monospace;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>WebView Scan Test</h1>
+        
+        <div id="status" class="status ready">
+            ✓ Ready to receive scans
+        </div>
+        
+        <div class="scan-display">
+            <h3>Last Scan:</h3>
+            <div id="lastScan" class="scan-value">No scans yet</div>
+            <div id="lastScanTime" class="scan-time"></div>
+        </div>
+        
+        <div class="history">
+            <h3>Scan History:</h3>
+            <div id="scanHistory" class="no-scans">No scans yet</div>
+        </div>
+        
+        <div class="log" id="log"></div>
+    </div>
+
+    <script>
+        let scanCount = 0;
+        const scanHistory = [];
+        
+        // Log function
+        function log(message) {
+            const timestamp = new Date().toISOString().split('T')[1].slice(0, -1);
+            const logMessage = `[${timestamp}] ${message}`;
+            console.log(logMessage);
+            
+            if (window.ScanInterface) {
+                window.ScanInterface.log(logMessage);
+            }
+            
+            const logDiv = document.getElementById('log');
+            logDiv.innerHTML = logMessage + '<br>' + logDiv.innerHTML;
+            if (logDiv.children.length > 10) {
+                logDiv.removeChild(logDiv.lastChild);
+            }
+        }
+        
+        // Function called by Android to send scan data
+        window.receiveScan = function(barcode, scanStartTimestamp) {
+            const receiveTimestamp = Date.now();
+            
+            log(`Received scan: ${barcode}`);
+            log(`Start: ${scanStartTimestamp}, Received: ${receiveTimestamp}`);
+            
+            // Update status
+            const status = document.getElementById('status');
+            status.className = 'status scanning';
+            status.textContent = '📡 Processing scan...';
+            
+            // Display the scan (this is the "end" moment)
+            displayScan(barcode, scanStartTimestamp, receiveTimestamp);
+        };
+        
+        function displayScan(barcode, scanStartTimestamp, receiveTimestamp) {
+            // This is when the data is actually displayed on screen
+            const displayTimestamp = Date.now();
+            
+            log(`Displayed on screen at: ${displayTimestamp}`);
+            
+            // Update last scan display
+            document.getElementById('lastScan').textContent = barcode;
+            document.getElementById('lastScanTime').textContent = 
+                `Received at: ${new Date(receiveTimestamp).toLocaleTimeString()}.${receiveTimestamp % 1000}`;
+            
+            // Add to history
+            scanCount++;
+            const historyItem = {
+                id: scanCount,
+                barcode: barcode,
+                scanStart: scanStartTimestamp,
+                receiveTime: receiveTimestamp,
+                displayTime: displayTimestamp,
+                bridgeDuration: receiveTimestamp - scanStartTimestamp,
+                renderDuration: displayTimestamp - receiveTimestamp,
+                totalDuration: displayTimestamp - scanStartTimestamp
+            };
+            
+            scanHistory.unshift(historyItem);
+            updateHistory();
+            
+            // Update status
+            setTimeout(() => {
+                const status = document.getElementById('status');
+                status.className = 'status ready';
+                status.textContent = '✓ Ready to receive scans';
+            }, 500);
+            
+            // Notify Android that display is complete
+            if (window.ScanInterface) {
+                log(`Notifying Android: scan displayed`);
+                window.ScanInterface.onScanDisplayed(barcode, displayTimestamp);
+            } else {
+                log('WARNING: ScanInterface not available!');
+            }
+        }
+        
+        function updateHistory() {
+            const historyDiv = document.getElementById('scanHistory');
+            
+            if (scanHistory.length === 0) {
+                historyDiv.innerHTML = '<div class="no-scans">No scans yet</div>';
+                return;
+            }
+            
+            historyDiv.innerHTML = scanHistory.map(item => {
+                const startTime = new Date(item.scanStart);
+                const endTime = new Date(item.displayTime);
+                return `
+                    <div class="history-item">
+                        <div class="history-value">${item.barcode}</div>
+                        <div class="history-times">
+                            <span>Started:</span>
+                            <span>${startTime.toLocaleTimeString()}.${item.scanStart % 1000}</span>
+                        </div>
+                        <div class="history-times">
+                            <span>Finished:</span>
+                            <span>${endTime.toLocaleTimeString()}.${item.displayTime % 1000}</span>
+                        </div>
+                        <div class="history-duration">
+                            <span class="duration-label">Scan Duration:</span>
+                            <span class="duration-value">${item.totalDuration}ms</span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+        
+        // Check if interface is available
+        log('Page loaded');
+        if (window.ScanInterface) {
+            log('✓ ScanInterface available');
+        } else {
+            log('✗ ScanInterface NOT available - running in browser?');
+        }
+    </script>
+</body>
+</html>
